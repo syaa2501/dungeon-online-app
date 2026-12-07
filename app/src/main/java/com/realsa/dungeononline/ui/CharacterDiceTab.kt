@@ -31,12 +31,14 @@ import com.realsa.dungeononline.domain.dm.DmProviderMode
 import com.realsa.dungeononline.domain.rules.DieType
 import com.realsa.dungeononline.domain.rules.DifficultyClass
 import com.realsa.dungeononline.domain.rules.RollMode
+import com.realsa.dungeononline.domain.session.HeroRole
 import com.realsa.dungeononline.domain.session.ItemSlot
 import com.realsa.dungeononline.domain.session.SessionCharacter
 
 @Composable
 fun CharacterDiceTab(
     character: SessionCharacter,
+    selectedRole: HeroRole,
     name: String,
     fisik: Int,
     akal: Int,
@@ -46,6 +48,7 @@ fun CharacterDiceTab(
     providerMode: DmProviderMode,
     apiKeyInput: String,
     remainingQuotaToday: Int,
+    onSelectRole: (HeroRole) -> Unit,
     onProviderModeChange: (DmProviderMode) -> Unit,
     onApiKeyInputChange: (String) -> Unit,
     onSaveAiConfig: () -> Unit,
@@ -54,7 +57,6 @@ fun CharacterDiceTab(
     onFisikChange: (Int) -> Unit,
     onAkalChange: (Int) -> Unit,
     onKarismaChange: (Int) -> Unit,
-    onResetAttributes: () -> Unit,
     onUseOrEquipItem: (String) -> Unit,
     onManualRoll: (DieType, Int, Int, RollMode, DifficultyClass) -> Unit
 ) {
@@ -67,6 +69,8 @@ fun CharacterDiceTab(
     val dcs = DifficultyClass.entries
     var dcIdx by remember { mutableIntStateOf(1) }
     val eff = character.effectiveAttributes()
+    val gold = Color(0xFFD4AF37)
+    val goldBtn = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF14110A))
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -76,13 +80,22 @@ fun CharacterDiceTab(
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Lembar Pahlawan — Level ${character.level}", fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
+                    Text("Lembar Pahlawan — ${selectedRole.title} (Lv.${character.level})", fontWeight = FontWeight.Bold, color = gold)
                     Text("XP: ${character.xp}/${character.xpToNextLevel()} | Emas: ${character.gold} | Efektif F:${eff.fisik} A:${eff.akal} K:${eff.karisma}", style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        HeroRole.entries.forEach { role ->
+                            val pad = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                            if (role == selectedRole) {
+                                Button({ onSelectRole(role) }, Modifier.weight(1f), colors = goldBtn, contentPadding = pad) { Text(role.title, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                            } else {
+                                OutlinedButton({ onSelectRole(role) }, Modifier.weight(1f), contentPadding = pad) { Text(role.title, fontSize = 10.sp) }
+                            }
+                        }
+                    }
                     OutlinedTextField(name, onNameChange, label = { Text("Nama Pahlawan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     AttrStepperRow("Fisik (Dasar)", fisik, true) { onFisikChange(it.coerceIn(-1, 5)) }
                     AttrStepperRow("Akal (Dasar)", akal, true) { onAkalChange(it.coerceIn(-1, 5)) }
                     AttrStepperRow("Karisma (Dasar)", karisma, true) { onKarismaChange(it.coerceIn(-1, 5)) }
-                    OutlinedButton(onResetAttributes, Modifier.fillMaxWidth()) { Text("Reset Alokasi Standar (+2 / +1 / 0)") }
                     Text("Tenaga Maks: $maxStamina | " + if (isValidAllocation) "VALID (+2/+1/0)" else "SESUAIKAN ALOKASI", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -90,7 +103,7 @@ fun CharacterDiceTab(
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tas Perlengkapan (${character.inventory.size} item)", fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
+                    Text("Tas Perlengkapan (${character.inventory.size} item)", fontWeight = FontWeight.Bold, color = gold)
                     character.inventory.forEach { item ->
                         HorizontalDivider(color = Color(0xFF282D3A))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -129,11 +142,9 @@ fun CharacterDiceTab(
                         OutlinedButton({ modeIdx = (modeIdx + 1) % modes.size }, Modifier.weight(1f)) { Text(modes[modeIdx].name) }
                         OutlinedButton({ dcIdx = (dcIdx + 1) % dcs.size }, Modifier.weight(1f)) { Text(dcs[dcIdx].label) }
                     }
-                    Button(
-                        onClick = { onManualRoll(diceList[dieIdx], count, mod, modes[modeIdx], dcs[dcIdx]) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color(0xFF14110A)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Lempar Dadu", fontWeight = FontWeight.Bold) }
+                    Button(onClick = { onManualRoll(diceList[dieIdx], count, mod, modes[modeIdx], dcs[dcIdx]) }, colors = goldBtn, modifier = Modifier.fillMaxWidth()) {
+                        Text("Lempar Dadu", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

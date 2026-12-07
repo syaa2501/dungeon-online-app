@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.realsa.dungeononline.data.local.LocalAiConfigStore
 import com.realsa.dungeononline.data.local.LocalSessionStore
+import com.realsa.dungeononline.data.local.PlayerAuthStore
 import com.realsa.dungeononline.domain.dm.FreeTierQuotaGuard
 import com.realsa.dungeononline.domain.dm.HybridGeminiDmAdapter
 import com.realsa.dungeononline.domain.dm.LocalMockDmAdapter
@@ -43,7 +45,9 @@ import com.realsa.dungeononline.domain.rules.DieType
 import com.realsa.dungeononline.domain.rules.PillarAttribute
 import com.realsa.dungeononline.domain.rules.RulesEngine
 import com.realsa.dungeononline.domain.session.CampaignCatalog
+import com.realsa.dungeononline.domain.session.HeroRole
 import com.realsa.dungeononline.domain.session.LogEntryType
+import com.realsa.dungeononline.domain.session.PlayMode
 import com.realsa.dungeononline.domain.session.SessionCharacter
 import com.realsa.dungeononline.domain.session.SessionLogEntry
 import com.realsa.dungeononline.ui.ArenaPlayTab
@@ -51,6 +55,7 @@ import com.realsa.dungeononline.ui.CampaignBoardTab
 import com.realsa.dungeononline.ui.CharacterDiceTab
 import com.realsa.dungeononline.ui.DiceOverlayCard
 import com.realsa.dungeononline.ui.DiceOverlayData
+import com.realsa.dungeononline.ui.LoginScreen
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -66,11 +71,12 @@ class MainActivity : ComponentActivity() {
         val quotaGuard = FreeTierQuotaGuard()
         val hybridDm = HybridGeminiDmAdapter(localDm, aiConfigStore, quotaGuard, isOnlineProvider = { true })
         val sessionStore = LocalSessionStore(applicationContext)
+        val authStore = PlayerAuthStore(applicationContext)
         val scheme = darkColorScheme(primary = Color(0xFFD4AF37), background = Color(0xFF0D0F14), surface = Color(0xFF161922))
         setContent {
             MaterialTheme(colorScheme = scheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0D0F14)) {
-                    DungeonOnlineApp(rulesEngine, diceRoller, hybridDm, aiConfigStore, quotaGuard, sessionStore)
+                    DungeonOnlineApp(rulesEngine, diceRoller, hybridDm, aiConfigStore, quotaGuard, sessionStore, authStore)
                 }
             }
         }
@@ -84,33 +90,67 @@ fun DungeonOnlineApp(
     dmAdapter: HybridGeminiDmAdapter,
     aiConfigStore: LocalAiConfigStore,
     quotaGuard: FreeTierQuotaGuard,
-    sessionStore: LocalSessionStore
+    sessionStore: LocalSessionStore,
+    authStore: PlayerAuthStore
 ) {
-    val scope = rememberCoroutineScope()
-    var activeTab by remember { mutableIntStateOf(0) }
-    var name by remember { mutableStateOf("Rendi") }
-    var fisik by remember { mutableIntStateOf(2) }
-    var akal by remember { mutableIntStateOf(1) }
-    var karisma by remember { mutableIntStateOf(0) }
+    var activeAccount by remember { mutableStateOf(authStore.getActiveAccount()) }
+    var loginError by remember { mutableStateOf<String?>(null) }
+
+    val initialRole = activeAccount?.role ?: HeroRole.KSATRIA
+    var selectedRole by remember { mutableStateOf(initialRole) }
+    var playMode by remember { mutableStateOf(activeAccount?.playMode ?: PlayMode.SINGLE_PLAYER) }
+    var name by remember { mutableStateOf(activeAccount?.username ?: "Rendi") }
+    var fisik by remember { mutableIntStateOf(initialRole.baseAttributes.fisik) }
+    var akal by remember { mutableIntStateOf(initialRole.baseAttributes.akal) }
+    var karisma by remember { mutableIntStateOf(initialRole.baseAttributes.karisma) }
     val attrs = CharacterAttributes(fisik, akal, karisma)
     val isValid = listOf(fisik, akal, karisma).sorted() == listOf(0, 1, 2)
     val maxStamina = 10 + (fisik.coerceIn(-1, 5) * 2)
-
-    var providerMode by remember { mutableStateOf(aiConfigStore.getProviderMode()) }
-    var apiKeyInput by remember { mutableStateOf(aiConfigStore.getApiKey()) }
-    var remainingQuota by remember { mutableIntStateOf(quotaGuard.remainingToday()) }
-    var isBusy by remember { mutableStateOf(false) }
 
     var session by remember {
         mutableStateOf(
             CampaignCatalog.startScenario(
                 CampaignCatalog.allScenarios.first(),
-                SessionCharacter("c-1", name, attrs, maxStamina, maxStamina)
+                SessionCharacter("c-1", name, attrs, maxStamina, maxStamina, inventory = initialRole.starterGear())
             )
         )
     }
+
+    if (activeAccount == null) {
+        LoginScreen(
+            errorMessage = loginError,
+            onLoginSubmit = { userInput, pinInput, chosenRole, chosenMode ->
+                val result = authStore.loginOrRegister(userInput, pinInput, chosenRole, chosenMode)
+                result.onSuccess { acc ->
+                    loginError = null
+                    activeAccount = acc
+                    selectedRole = acc.role
+                    playMode = acc.playMode
+                    name = acc.username
+                    fisik = acc.role.baseAttributes.fisik
+                    akal = acc.role.baseAttributes.akal
+                    karisma = acc.role.baseAttributes.karisma
+                    val st = acc.role.maxStamina()
+                    session = CampaignCatalog.startScenario(
+                        CampaignCatalog.allScenarios.first(),
+                        SessionCharacter(acc.playerId, acc.username, acc.role.baseAttributes, st, st, inventory = acc.role.starterGear())
+                    )
+                }.onFailure { err ->
+                    loginError = err.message ?: "Gagal masuk."
+                }
+            }
+        )
+        return
+    }
+
+    val scope = rememberCoroutineScope()
+    var activeTab by remember { mutableIntStateOf(0) }
+    var providerMode by remember { mutableStateOf(aiConfigStore.getProviderMode()) }
+    var apiKeyInput by remember { mutableStateOf(aiConfigStore.getApiKey()) }
+    var remainingQuota by remember { mutableIntStateOf(quotaGuard.remainingToday()) }
+    var isBusy by remember { mutableStateOf(false) }
     var actionText by remember { mutableStateOf("") }
-    var statusText by remember { mutableStateOf("Luring ($0) — Aturan Tiga Pilar") }
+    var statusText by remember { mutableStateOf("${playMode.label} — ${selectedRole.title}") }
     var diceOverlay by remember { mutableStateOf<DiceOverlayData?>(null) }
 
     val currentChar = session.character.copy(
@@ -119,6 +159,24 @@ fun DungeonOnlineApp(
         maxStamina = maxStamina,
         currentStamina = session.character.currentStamina.coerceIn(0, maxStamina)
     )
+
+    val applyRolePreset: (HeroRole) -> Unit = { newRole ->
+        selectedRole = newRole
+        fisik = newRole.baseAttributes.fisik
+        akal = newRole.baseAttributes.akal
+        karisma = newRole.baseAttributes.karisma
+        val newMax = newRole.maxStamina()
+        session = session.copy(
+            character = currentChar.copy(
+                attributes = newRole.baseAttributes,
+                maxStamina = newMax,
+                currentStamina = newMax,
+                inventory = newRole.starterGear()
+            )
+        )
+        authStore.updateRoleAndMode(newRole, playMode)
+        statusText = "Role ${newRole.title} aktif."
+    }
 
     val loadSavedSession: () -> Unit = {
         val loaded = sessionStore.loadSession()
@@ -132,7 +190,18 @@ fun DungeonOnlineApp(
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(containerColor = Color(0xFF0D0F14)) { pad ->
             Column(modifier = Modifier.fillMaxSize().padding(pad)) {
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${activeAccount!!.username} (${activeAccount!!.playerId}) • ${playMode.label}", color = Color(0xFFD4AF37), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    OutlinedButton(
+                        onClick = { authStore.logout(); activeAccount = null },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) { Text("Keluar", fontSize = 11.sp) }
+                }
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val tabs = listOf("Arena", "Pahlawan", "Kampanye")
                     val goldBtn = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color(0xFF14110A))
                     val compactPad = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
@@ -148,22 +217,14 @@ fun DungeonOnlineApp(
 
                 when (activeTab) {
                     0 -> ArenaPlayTab(
-                        session = session,
-                        character = currentChar,
-                        actionText = actionText,
+                        session = session, character = currentChar, actionText = actionText,
                         onActionTextChange = { actionText = it },
                         onSubmitAction = { input ->
                             if (!isBusy) {
-                                isBusy = true
-                                statusText = "Memproses giliran..."
-                                actionText = ""
+                                isBusy = true; statusText = "Memproses giliran..."; actionText = ""
                                 scope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        dmAdapter.processFreeformAction(session.copy(character = currentChar), input)
-                                    }
-                                    session = res.updatedState
-                                    remainingQuota = quotaGuard.remainingToday()
-                                    isBusy = false
+                                    val res = withContext(Dispatchers.IO) { dmAdapter.processFreeformAction(session.copy(character = currentChar), input) }
+                                    session = res.updatedState; remainingQuota = quotaGuard.remainingToday(); isBusy = false
                                     statusText = when {
                                         res.needsClarification -> "DM meminta klarifikasi."
                                         dmAdapter.lastFallbackReason != null -> dmAdapter.lastFallbackReason!!
@@ -171,10 +232,8 @@ fun DungeonOnlineApp(
                                     }
                                     res.checkEvaluation?.let { ev ->
                                         val pillarName = when (res.checkedAttribute) {
-                                            PillarAttribute.FISIK -> "Fisik"
-                                            PillarAttribute.AKAL -> "Akal"
-                                            PillarAttribute.KARISMA -> "Karisma"
-                                            null -> "Tiga Pilar"
+                                            PillarAttribute.FISIK -> "Fisik"; PillarAttribute.AKAL -> "Akal"
+                                            PillarAttribute.KARISMA -> "Karisma"; null -> "Tiga Pilar"
                                         }
                                         diceOverlay = DiceOverlayData("Cek $pillarName", "Target: ${res.checkedDifficulty?.label ?: "Standar"}", ev.rollEvent, ev.effectiveModifier, ev.outcome, res.checkedDifficulty, res.checkedAttribute)
                                     }
@@ -190,15 +249,14 @@ fun DungeonOnlineApp(
                         }
                     )
                     1 -> CharacterDiceTab(
-                        character = currentChar, name = name, fisik = fisik, akal = akal, karisma = karisma,
-                        maxStamina = maxStamina, isValidAllocation = isValid,
-                        providerMode = providerMode, apiKeyInput = apiKeyInput, remainingQuotaToday = remainingQuota,
+                        character = currentChar, selectedRole = selectedRole, name = name, fisik = fisik, akal = akal, karisma = karisma,
+                        maxStamina = maxStamina, isValidAllocation = isValid, providerMode = providerMode, apiKeyInput = apiKeyInput, remainingQuotaToday = remainingQuota,
+                        onSelectRole = applyRolePreset,
                         onProviderModeChange = { providerMode = it; aiConfigStore.setProviderMode(it); statusText = "Mode DM: ${it.name}" },
                         onApiKeyInputChange = { apiKeyInput = it },
                         onSaveAiConfig = { aiConfigStore.setApiKey(apiKeyInput); statusText = "Kunci API disimpan lokal." },
                         onClearApiKey = { apiKeyInput = ""; aiConfigStore.clearApiKey(); statusText = "Kunci API dihapus." },
                         onNameChange = { name = it }, onFisikChange = { fisik = it }, onAkalChange = { akal = it }, onKarismaChange = { karisma = it },
-                        onResetAttributes = { fisik = 2; akal = 1; karisma = 0 },
                         onUseOrEquipItem = { itemId -> session = dmAdapter.useItem(session.copy(character = currentChar), itemId); statusText = "Perlengkapan diperbarui." },
                         onManualRoll = { die, cnt, mod, mode, dc ->
                             val ev = diceRoller.roll(DiceRollRequest(session.sessionId, currentChar.id, die, cnt, mod, mode, "Lemparan manual"))
