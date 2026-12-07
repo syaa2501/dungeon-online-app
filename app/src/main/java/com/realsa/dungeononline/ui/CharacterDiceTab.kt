@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -20,16 +21,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.realsa.dungeononline.domain.rules.DieType
 import com.realsa.dungeononline.domain.rules.DifficultyClass
 import com.realsa.dungeononline.domain.rules.RollMode
+import com.realsa.dungeononline.domain.session.ItemSlot
+import com.realsa.dungeononline.domain.session.SessionCharacter
 
 @Composable
 fun CharacterDiceTab(
+    character: SessionCharacter,
     name: String,
     fisik: Int,
     akal: Int,
@@ -41,6 +47,7 @@ fun CharacterDiceTab(
     onAkalChange: (Int) -> Unit,
     onKarismaChange: (Int) -> Unit,
     onResetAttributes: () -> Unit,
+    onUseOrEquipItem: (String) -> Unit,
     onManualRoll: (DieType, Int, Int, RollMode, DifficultyClass) -> Unit
 ) {
     val diceList = DieType.entries
@@ -51,6 +58,7 @@ fun CharacterDiceTab(
     var modeIdx by remember { mutableIntStateOf(0) }
     val dcs = DifficultyClass.entries
     var dcIdx by remember { mutableIntStateOf(1) }
+    val eff = character.effectiveAttributes()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -60,18 +68,38 @@ fun CharacterDiceTab(
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Lembar Pahlawan (Aturan Tiga Pilar)", fontWeight = FontWeight.Bold)
+                    Text("Lembar Pahlawan — Level ${character.level}", fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
+                    Text("XP: ${character.xp}/${character.xpToNextLevel()} | Emas: ${character.gold} | Efektif F:${eff.fisik} A:${eff.akal} K:${eff.karisma}", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(name, onNameChange, label = { Text("Nama Pahlawan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    AttrStepperRow("Fisik", fisik, true) { onFisikChange(it.coerceIn(-1, 5)) }
-                    AttrStepperRow("Akal", akal, true) { onAkalChange(it.coerceIn(-1, 5)) }
-                    AttrStepperRow("Karisma", karisma, true) { onKarismaChange(it.coerceIn(-1, 5)) }
-                    OutlinedButton(onResetAttributes, Modifier.fillMaxWidth()) {
-                        Text("Reset Alokasi Standar (+2 / +1 / 0)")
+                    AttrStepperRow("Fisik (Dasar)", fisik, true) { onFisikChange(it.coerceIn(-1, 5)) }
+                    AttrStepperRow("Akal (Dasar)", akal, true) { onAkalChange(it.coerceIn(-1, 5)) }
+                    AttrStepperRow("Karisma (Dasar)", karisma, true) { onKarismaChange(it.coerceIn(-1, 5)) }
+                    OutlinedButton(onResetAttributes, Modifier.fillMaxWidth()) { Text("Reset Alokasi Standar (+2 / +1 / 0)") }
+                    Text("Tenaga Maks: $maxStamina | " + if (isValidAllocation) "VALID (+2/+1/0)" else "SESUAIKAN ALOKASI", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tas Perlengkapan (${character.inventory.size} item)", fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
+                    character.inventory.forEach { item ->
+                        HorizontalDivider(color = Color(0xFF282D3A))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("${item.name} [${item.slot.label}]", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(item.description, style = MaterialTheme.typography.bodySmall)
+                            }
+                            OutlinedButton(onClick = { onUseOrEquipItem(item.id) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                                val btnLabel = when {
+                                    item.slot == ItemSlot.KONSUMSI -> "Pakai"
+                                    item.equipped -> "Lepas"
+                                    else -> "Pasang"
+                                }
+                                Text(btnLabel, fontSize = 12.sp)
+                            }
+                        }
                     }
-                    Text(
-                        "Tenaga Maks: $maxStamina | Status: " + if (isValidAllocation) "VALID (+2/+1/0)" else "SESUAIKAN ALOKASI",
-                        style = MaterialTheme.typography.bodySmall
-                    )
                 }
             }
         }
@@ -94,9 +122,7 @@ fun CharacterDiceTab(
                         onClick = { onManualRoll(diceList[dieIdx], count, mod, modes[modeIdx], dcs[dcIdx]) },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color(0xFF14110A)),
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Lempar Dadu", fontWeight = FontWeight.Bold)
-                    }
+                    ) { Text("Lempar Dadu", fontWeight = FontWeight.Bold) }
                 }
             }
         }

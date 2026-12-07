@@ -53,11 +53,7 @@ class MainActivity : ComponentActivity() {
         val rulesEngine = RulesEngine(diceRoller = diceRoller)
         val dmAdapter = LocalMockDmAdapter(rulesEngine = rulesEngine)
         val sessionStore = LocalSessionStore(applicationContext)
-        val scheme = darkColorScheme(
-            primary = Color(0xFFD4AF37),
-            background = Color(0xFF0D0F14),
-            surface = Color(0xFF161922)
-        )
+        val scheme = darkColorScheme(primary = Color(0xFFD4AF37), background = Color(0xFF0D0F14), surface = Color(0xFF161922))
         setContent {
             MaterialTheme(colorScheme = scheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0D0F14)) {
@@ -88,25 +84,17 @@ fun DungeonOnlineApp(
         mutableStateOf(
             CampaignSessionState(
                 sessionId = "local-1",
-                campaignTitle = "Ekspedisi Luring ($0)",
+                campaignTitle = "Ekspedisi Luring",
                 sceneTitle = "Gerbang Reruntuhan",
                 sceneLocation = "Pelataran Utara",
                 character = SessionCharacter("c-1", name, attrs, maxStamina, maxStamina),
                 confirmedFacts = listOf("Gerbang batu tertutup rapat."),
-                logs = listOf(
-                    SessionLogEntry(
-                        UUID.randomUUID().toString(),
-                        LogEntryType.NARRATION,
-                        "DM (Lokal)",
-                        "Kamu berdiri di depan gerbang reruntuhan. Pilih aksi Tiga Pilar atau tulis tindakanmu.",
-                        System.currentTimeMillis()
-                    )
-                )
+                logs = listOf(SessionLogEntry(UUID.randomUUID().toString(), LogEntryType.NARRATION, "DM (Lokal)", "Kamu berdiri di depan gerbang reruntuhan. Pilih aksi Tiga Pilar atau tulis tindakanmu.", System.currentTimeMillis()))
             )
         )
     }
     var actionText by remember { mutableStateOf("") }
-    var statusText by remember { mutableStateOf("Luring ($0) — Aturan Tiga Pilar") }
+    var statusText by remember { mutableStateOf("Luring — Aturan Tiga Pilar") }
     var diceOverlay by remember { mutableStateOf<DiceOverlayData?>(null) }
 
     val currentChar = session.character.copy(
@@ -119,20 +107,17 @@ fun DungeonOnlineApp(
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(containerColor = Color(0xFF0D0F14)) { pad ->
             Column(modifier = Modifier.fillMaxSize().padding(pad)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val goldBtn = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color(0xFF14110A))
                     if (activeTab == 0) {
                         Button({ activeTab = 0 }, Modifier.weight(1f), colors = goldBtn) { Text("Arena Bermain", fontWeight = FontWeight.Bold) }
-                        OutlinedButton({ activeTab = 1 }, Modifier.weight(1f)) { Text("Pahlawan & Dadu") }
+                        OutlinedButton({ activeTab = 1 }, Modifier.weight(1f)) { Text("Pahlawan & Tas") }
                     } else {
                         OutlinedButton({ activeTab = 0 }, Modifier.weight(1f)) { Text("Arena Bermain") }
-                        Button({ activeTab = 1 }, Modifier.weight(1f), colors = goldBtn) { Text("Pahlawan & Dadu", fontWeight = FontWeight.Bold) }
+                        Button({ activeTab = 1 }, Modifier.weight(1f), colors = goldBtn) { Text("Pahlawan & Tas", fontWeight = FontWeight.Bold) }
                     }
                 }
-                Text(statusText, color = Color(0xFF9E988C), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 16.dp))
+                Text("Lv.${currentChar.level} (${currentChar.xp}/${currentChar.xpToNextLevel()} XP) | Emas: ${currentChar.gold} | $statusText", color = Color(0xFF9E988C), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 16.dp))
 
                 if (activeTab == 0) {
                     ArenaPlayTab(
@@ -152,34 +137,17 @@ fun DungeonOnlineApp(
                                     PillarAttribute.KARISMA -> "Karisma"
                                     null -> "Tiga Pilar"
                                 }
-                                val dcLabel = res.checkedDifficulty?.label ?: "Standar"
-                                diceOverlay = DiceOverlayData(
-                                    title = "Cek $pillarName",
-                                    subtitle = "Target: $dcLabel",
-                                    rollEvent = ev.rollEvent,
-                                    effectiveModifier = ev.effectiveModifier,
-                                    outcome = ev.outcome,
-                                    difficulty = res.checkedDifficulty,
-                                    attribute = res.checkedAttribute
-                                )
+                                diceOverlay = DiceOverlayData("Cek $pillarName", "Target: ${res.checkedDifficulty?.label ?: "Standar"}", ev.rollEvent, ev.effectiveModifier, ev.outcome, res.checkedDifficulty, res.checkedAttribute)
                             }
                         },
-                        onAdvanceScene = {
-                            session = dmAdapter.advanceScene(session.copy(character = currentChar))
-                            statusText = "Berpindah ke ${session.sceneTitle}."
-                        },
-                        onSave = {
-                            statusText = if (sessionStore.saveSession(session.copy(character = currentChar, isPaused = true))) "Sesi tersimpan lokal." else "Gagal simpan."
-                        },
+                        onAdvanceScene = { session = dmAdapter.advanceScene(session.copy(character = currentChar)); statusText = "Berpindah ke ${session.sceneTitle}." },
+                        onSave = { statusText = if (sessionStore.saveSession(session.copy(character = currentChar, isPaused = true))) "Sesi tersimpan." else "Gagal simpan." },
                         onLoad = {
                             val loaded = sessionStore.loadSession()
                             if (loaded != null) {
-                                session = loaded.copy(isPaused = false)
-                                name = loaded.character.name
-                                fisik = loaded.character.attributes.fisik
-                                akal = loaded.character.attributes.akal
-                                karisma = loaded.character.attributes.karisma
-                                statusText = "Sesi lokal dimuat."
+                                session = loaded.copy(isPaused = false); name = loaded.character.name
+                                fisik = loaded.character.attributes.fisik; akal = loaded.character.attributes.akal; karisma = loaded.character.attributes.karisma
+                                statusText = "Sesi dimuat."
                             } else statusText = "Belum ada sesi tersimpan."
                         },
                         onToggleCondition = { cond ->
@@ -189,6 +157,7 @@ fun DungeonOnlineApp(
                     )
                 } else {
                     CharacterDiceTab(
+                        character = currentChar,
                         name = name,
                         fisik = fisik,
                         akal = akal,
@@ -200,28 +169,22 @@ fun DungeonOnlineApp(
                         onAkalChange = { akal = it },
                         onKarismaChange = { karisma = it },
                         onResetAttributes = { fisik = 2; akal = 1; karisma = 0 },
+                        onUseOrEquipItem = { itemId ->
+                            session = dmAdapter.useItem(session.copy(character = currentChar), itemId)
+                            statusText = "Perlengkapan diperbarui."
+                        },
                         onManualRoll = { die, cnt, mod, mode, dc ->
                             val ev = diceRoller.roll(DiceRollRequest(session.sessionId, currentChar.id, die, cnt, mod, mode, "Lemparan manual"))
                             val outcome = if (die == DieType.D20 && cnt == 1) rulesEngine.classifyD20Outcome(ev.selectedResults.first(), ev.total, dc.dc) else null
                             val verdict = outcome?.let { " -> ${it.label}" } ?: ""
                             val entry = SessionLogEntry(UUID.randomUUID().toString(), LogEntryType.DICE_AUDIT, currentChar.name, "[${ev.expression}] ${ev.individualResults} -> Total ${ev.total}$verdict", System.currentTimeMillis())
                             session = session.copy(logs = session.logs + entry)
-                            diceOverlay = DiceOverlayData(
-                                title = "Dadu ${die.label} (${mode.name})",
-                                subtitle = if (outcome != null) "Target: ${dc.label}" else "Lemparan Teraudit Manual",
-                                rollEvent = ev,
-                                effectiveModifier = mod,
-                                outcome = outcome,
-                                difficulty = if (outcome != null) dc else null,
-                                attribute = null
-                            )
+                            diceOverlay = DiceOverlayData("Dadu ${die.label} (${mode.name})", if (outcome != null) "Target: ${dc.label}" else "Lemparan Teraudit Manual", ev, mod, outcome, if (outcome != null) dc else null, null)
                         }
                     )
                 }
             }
         }
-        diceOverlay?.let { overlay ->
-            DiceOverlayCard(data = overlay, onDismiss = { diceOverlay = null })
-        }
+        diceOverlay?.let { overlay -> DiceOverlayCard(data = overlay, onDismiss = { diceOverlay = null }) }
     }
 }
