@@ -15,13 +15,15 @@ data class DmTurnResult(
     val updatedState: CampaignSessionState,
     val needsClarification: Boolean = false,
     val clarificationQuestion: String? = null,
-    val checkEvaluation: CheckEvaluation? = null
+    val checkEvaluation: CheckEvaluation? = null,
+    val checkedAttribute: PillarAttribute? = null,
+    val checkedDifficulty: DifficultyClass? = null
 )
 
 class LocalMockDmAdapter(
     private val rulesEngine: RulesEngine,
     private val clock: () -> Long = { System.currentTimeMillis() }
-) {
+) : DmAdapter {
     private val scenes = listOf(
         "Gerbang Reruntuhan" to "Pelataran Utara",
         "Aula Pilar Tua" to "Sayap Barat",
@@ -29,7 +31,7 @@ class LocalMockDmAdapter(
         "Ruang Segel Kuno" to "Inti Reruntuhan"
     )
 
-    fun advanceScene(state: CampaignSessionState): CampaignSessionState {
+    override fun advanceScene(state: CampaignSessionState): CampaignSessionState {
         val now = clock()
         val idx = scenes.indexOfFirst { it.first == state.sceneTitle }
         val next = scenes[(idx + 1) % scenes.size]
@@ -40,14 +42,10 @@ class LocalMockDmAdapter(
             "Babak berlanjut ke ${next.first} (${next.second}). Situasi baru menanti tindakanmu.",
             now
         )
-        return state.copy(
-            sceneTitle = next.first,
-            sceneLocation = next.second,
-            logs = state.logs + entry
-        )
+        return state.copy(sceneTitle = next.first, sceneLocation = next.second, logs = state.logs + entry)
     }
 
-    fun processFreeformAction(state: CampaignSessionState, rawPlayerInput: String): DmTurnResult {
+    override fun processFreeformAction(state: CampaignSessionState, rawPlayerInput: String): DmTurnResult {
         val now = clock()
         val trimmed = rawPlayerInput.trim()
         if (trimmed.isBlank()) {
@@ -68,7 +66,7 @@ class LocalMockDmAdapter(
                 UUID.randomUUID().toString(),
                 LogEntryType.NARRATION,
                 "DM (Lokal)",
-                "Kamu mengambil jeda sejenak di ${state.sceneLocation}. Tenaga pulih menjadi $healed/${updatedChar.maxStamina}.",
+                "Kamu mengambil jeda di ${state.sceneLocation}. Tenaga pulih menjadi $healed/${updatedChar.maxStamina}.",
                 now
             )
             return DmTurnResult(state.copy(character = updatedChar, logs = state.logs + actionEntry + nar), false)
@@ -76,7 +74,7 @@ class LocalMockDmAdapter(
 
         val ambiguous = lower.length <= 4 || lower in setOf("cek", "lihat", "jalan", "maju", "mundur", "buka", "serang", "bicara")
         if (ambiguous) {
-            val q = "Maksudmu '$trimmed' bagaimana? Pilih aksi cepat atau sebutkan targetnya."
+            val q = "Maksudmu '$trimmed' bagaimana? Pilih keahlian Tiga Pilar atau sebutkan targetnya."
             val clar = SessionLogEntry(UUID.randomUUID().toString(), LogEntryType.CLARIFICATION, "DM (Lokal)", q, now)
             return DmTurnResult(state.copy(logs = state.logs + actionEntry + clar), true, q)
         }
@@ -102,21 +100,13 @@ class LocalMockDmAdapter(
         var newFacts = state.confirmedFacts
 
         when (check.outcome) {
-            CheckOutcome.CRITICAL_SUCCESS -> {
-                newFacts = (newFacts + "Keunggulan di ${state.sceneTitle}: $trimmed").takeLast(5)
-            }
-            CheckOutcome.SUCCESS -> {
-                newFacts = (newFacts + "Berhasil: $trimmed").takeLast(5)
-            }
+            CheckOutcome.CRITICAL_SUCCESS -> newFacts = (newFacts + "Keunggulan di ${state.sceneTitle}: $trimmed").takeLast(5)
+            CheckOutcome.SUCCESS -> newFacts = (newFacts + "Berhasil: $trimmed").takeLast(5)
             CheckOutcome.CRITICAL_FAILURE -> {
                 newStamina = (newStamina - 2).coerceAtLeast(0)
                 newConditions = if (newStamina == 0) newConditions + ActiveCondition.TUMBANG else newConditions + ActiveCondition.TERPOJOK
             }
-            CheckOutcome.FAILURE -> {
-                if (attr == PillarAttribute.FISIK) {
-                    newStamina = (newStamina - 1).coerceAtLeast(0)
-                }
-            }
+            CheckOutcome.FAILURE -> if (attr == PillarAttribute.FISIK) newStamina = (newStamina - 1).coerceAtLeast(0)
         }
 
         val updatedChar = state.character.copy(currentStamina = newStamina, conditions = newConditions)
@@ -124,7 +114,7 @@ class LocalMockDmAdapter(
             UUID.randomUUID().toString(),
             LogEntryType.DICE_AUDIT,
             "Sistem Aturan",
-            "[${check.rollEvent.expression}] Dadunya: ${check.rollEvent.individualResults}, Mod: ${check.effectiveModifier}, Total: ${check.rollEvent.total} vs ${dc.label} -> ${check.outcome.label}",
+            "[${check.rollEvent.expression}] Dadu: ${check.rollEvent.individualResults}, Mod: ${check.effectiveModifier}, Total: ${check.rollEvent.total} vs ${dc.label} -> ${check.outcome.label}",
             now
         )
         val nar = when (check.outcome) {
@@ -135,13 +125,11 @@ class LocalMockDmAdapter(
         }
         val dm = SessionLogEntry(UUID.randomUUID().toString(), LogEntryType.NARRATION, "DM (Lokal)", nar, now)
         return DmTurnResult(
-            updatedState = state.copy(
-                character = updatedChar,
-                confirmedFacts = newFacts,
-                logs = state.logs + actionEntry + audit + dm
-            ),
+            updatedState = state.copy(character = updatedChar, confirmedFacts = newFacts, logs = state.logs + actionEntry + audit + dm),
             needsClarification = false,
-            checkEvaluation = check
+            checkEvaluation = check,
+            checkedAttribute = attr,
+            checkedDifficulty = dc
         )
     }
 }
