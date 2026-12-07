@@ -24,13 +24,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.realsa.dungeononline.data.local.LocalAiConfigStore
 import com.realsa.dungeononline.data.local.LocalSessionStore
+import com.realsa.dungeononline.domain.dm.FreeTierQuotaGuard
+import com.realsa.dungeononline.domain.dm.HybridGeminiDmAdapter
 import com.realsa.dungeononline.domain.dm.LocalMockDmAdapter
 import com.realsa.dungeononline.domain.rules.CharacterAttributes
 import com.realsa.dungeononline.domain.rules.DiceRollRequest
@@ -48,19 +52,25 @@ import com.realsa.dungeononline.ui.CharacterDiceTab
 import com.realsa.dungeononline.ui.DiceOverlayCard
 import com.realsa.dungeononline.ui.DiceOverlayData
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val diceRoller = DiceRoller()
         val rulesEngine = RulesEngine(diceRoller = diceRoller)
-        val dmAdapter = LocalMockDmAdapter(rulesEngine = rulesEngine)
+        val localDm = LocalMockDmAdapter(rulesEngine = rulesEngine)
+        val aiConfigStore = LocalAiConfigStore(applicationContext)
+        val quotaGuard = FreeTierQuotaGuard()
+        val hybridDm = HybridGeminiDmAdapter(localDm, aiConfigStore, quotaGuard, isOnlineProvider = { true })
         val sessionStore = LocalSessionStore(applicationContext)
         val scheme = darkColorScheme(primary = Color(0xFFD4AF37), background = Color(0xFF0D0F14), surface = Color(0xFF161922))
         setContent {
             MaterialTheme(colorScheme = scheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0D0F14)) {
-                    DungeonOnlineApp(rulesEngine, diceRoller, dmAdapter, sessionStore)
+                    DungeonOnlineApp(rulesEngine, diceRoller, hybridDm, aiConfigStore, quotaGuard, sessionStore)
                 }
             }
         }
@@ -71,9 +81,12 @@ class MainActivity : ComponentActivity() {
 fun DungeonOnlineApp(
     rulesEngine: RulesEngine,
     diceRoller: DiceRoller,
-    dmAdapter: LocalMockDmAdapter,
+    dmAdapter: HybridGeminiDmAdapter,
+    aiConfigStore: LocalAiConfigStore,
+    quotaGuard: FreeTierQuotaGuard,
     sessionStore: LocalSessionStore
 ) {
+    val scope = rememberCoroutineScope()
     var activeTab by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("Rendi") }
     var fisik by remember { mutableIntStateOf(2) }
@@ -82,6 +95,11 @@ fun DungeonOnlineApp(
     val attrs = CharacterAttributes(fisik, akal, karisma)
     val isValid = listOf(fisik, akal, karisma).sorted() == listOf(0, 1, 2)
     val maxStamina = 10 + (fisik.coerceIn(-1, 5) * 2)
+
+    var providerMode by remember { mutableStateOf(aiConfigStore.getProviderMode()) }
+    var apiKeyInput by remember { mutableStateOf(aiConfigStore.getApiKey()) }
+    var remainingQuota by remember { mutableIntStateOf(quotaGuard.remainingToday()) }
+    var isBusy by remember { mutableStateOf(false) }
 
     var session by remember {
         mutableStateOf(
@@ -92,7 +110,7 @@ fun DungeonOnlineApp(
         )
     }
     var actionText by remember { mutableStateOf("") }
-    var statusText by remember { mutableStateOf("Luring — Aturan Tiga Pilar") }
+    var statusText by remember { mutableStateOf("Luring ($0) — Aturan Tiga Pilar") }
     var diceOverlay by remember { mutableStateOf<DiceOverlayData?>(null) }
 
     val currentChar = session.character.copy(
@@ -105,36 +123,24 @@ fun DungeonOnlineApp(
     val loadSavedSession: () -> Unit = {
         val loaded = sessionStore.loadSession()
         if (loaded != null) {
-            session = loaded.copy(isPaused = false)
-            name = loaded.character.name
-            fisik = loaded.character.attributes.fisik
-            akal = loaded.character.attributes.akal
-            karisma = loaded.character.attributes.karisma
+            session = loaded.copy(isPaused = false); name = loaded.character.name
+            fisik = loaded.character.attributes.fisik; akal = loaded.character.attributes.akal; karisma = loaded.character.attributes.karisma
             statusText = "Sesi dimuat."
-        } else {
-            statusText = "Belum ada sesi tersimpan."
-        }
+        } else statusText = "Belum ada sesi tersimpan."
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(containerColor = Color(0xFF0D0F14)) { pad ->
             Column(modifier = Modifier.fillMaxSize().padding(pad)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val tabs = listOf("Arena", "Pahlawan", "Kampanye")
                     val goldBtn = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color(0xFF14110A))
                     val compactPad = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                     tabs.forEachIndexed { index, label ->
                         if (activeTab == index) {
-                            Button({ activeTab = index }, Modifier.weight(1f), colors = goldBtn, contentPadding = compactPad) {
-                                Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
+                            Button({ activeTab = index }, Modifier.weight(1f), colors = goldBtn, contentPadding = compactPad) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                         } else {
-                            OutlinedButton({ activeTab = index }, Modifier.weight(1f), contentPadding = compactPad) {
-                                Text(label, fontSize = 12.sp)
-                            }
+                            OutlinedButton({ activeTab = index }, Modifier.weight(1f), contentPadding = compactPad) { Text(label, fontSize = 12.sp) }
                         }
                     }
                 }
@@ -147,18 +153,32 @@ fun DungeonOnlineApp(
                         actionText = actionText,
                         onActionTextChange = { actionText = it },
                         onSubmitAction = { input ->
-                            val res = dmAdapter.processFreeformAction(session.copy(character = currentChar), input)
-                            session = res.updatedState
-                            statusText = if (res.needsClarification) "DM meminta klarifikasi." else "Babak diproses DM lokal."
-                            actionText = ""
-                            res.checkEvaluation?.let { ev ->
-                                val pillarName = when (res.checkedAttribute) {
-                                    PillarAttribute.FISIK -> "Fisik"
-                                    PillarAttribute.AKAL -> "Akal"
-                                    PillarAttribute.KARISMA -> "Karisma"
-                                    null -> "Tiga Pilar"
+                            if (!isBusy) {
+                                isBusy = true
+                                statusText = "Memproses giliran..."
+                                actionText = ""
+                                scope.launch {
+                                    val res = withContext(Dispatchers.IO) {
+                                        dmAdapter.processFreeformAction(session.copy(character = currentChar), input)
+                                    }
+                                    session = res.updatedState
+                                    remainingQuota = quotaGuard.remainingToday()
+                                    isBusy = false
+                                    statusText = when {
+                                        res.needsClarification -> "DM meminta klarifikasi."
+                                        dmAdapter.lastFallbackReason != null -> dmAdapter.lastFallbackReason!!
+                                        else -> "Narasi AI (Gemini) aktif."
+                                    }
+                                    res.checkEvaluation?.let { ev ->
+                                        val pillarName = when (res.checkedAttribute) {
+                                            PillarAttribute.FISIK -> "Fisik"
+                                            PillarAttribute.AKAL -> "Akal"
+                                            PillarAttribute.KARISMA -> "Karisma"
+                                            null -> "Tiga Pilar"
+                                        }
+                                        diceOverlay = DiceOverlayData("Cek $pillarName", "Target: ${res.checkedDifficulty?.label ?: "Standar"}", ev.rollEvent, ev.effectiveModifier, ev.outcome, res.checkedDifficulty, res.checkedAttribute)
+                                    }
                                 }
-                                diceOverlay = DiceOverlayData("Cek $pillarName", "Target: ${res.checkedDifficulty?.label ?: "Standar"}", ev.rollEvent, ev.effectiveModifier, ev.outcome, res.checkedDifficulty, res.checkedAttribute)
                             }
                         },
                         onAdvanceScene = { session = dmAdapter.advanceScene(session.copy(character = currentChar)); statusText = "Berpindah ke ${session.sceneTitle}." },
@@ -170,22 +190,16 @@ fun DungeonOnlineApp(
                         }
                     )
                     1 -> CharacterDiceTab(
-                        character = currentChar,
-                        name = name,
-                        fisik = fisik,
-                        akal = akal,
-                        karisma = karisma,
-                        maxStamina = maxStamina,
-                        isValidAllocation = isValid,
-                        onNameChange = { name = it },
-                        onFisikChange = { fisik = it },
-                        onAkalChange = { akal = it },
-                        onKarismaChange = { karisma = it },
+                        character = currentChar, name = name, fisik = fisik, akal = akal, karisma = karisma,
+                        maxStamina = maxStamina, isValidAllocation = isValid,
+                        providerMode = providerMode, apiKeyInput = apiKeyInput, remainingQuotaToday = remainingQuota,
+                        onProviderModeChange = { providerMode = it; aiConfigStore.setProviderMode(it); statusText = "Mode DM: ${it.name}" },
+                        onApiKeyInputChange = { apiKeyInput = it },
+                        onSaveAiConfig = { aiConfigStore.setApiKey(apiKeyInput); statusText = "Kunci API disimpan lokal." },
+                        onClearApiKey = { apiKeyInput = ""; aiConfigStore.clearApiKey(); statusText = "Kunci API dihapus." },
+                        onNameChange = { name = it }, onFisikChange = { fisik = it }, onAkalChange = { akal = it }, onKarismaChange = { karisma = it },
                         onResetAttributes = { fisik = 2; akal = 1; karisma = 0 },
-                        onUseOrEquipItem = { itemId ->
-                            session = dmAdapter.useItem(session.copy(character = currentChar), itemId)
-                            statusText = "Perlengkapan diperbarui."
-                        },
+                        onUseOrEquipItem = { itemId -> session = dmAdapter.useItem(session.copy(character = currentChar), itemId); statusText = "Perlengkapan diperbarui." },
                         onManualRoll = { die, cnt, mod, mode, dc ->
                             val ev = diceRoller.roll(DiceRollRequest(session.sessionId, currentChar.id, die, cnt, mod, mode, "Lemparan manual"))
                             val outcome = if (die == DieType.D20 && cnt == 1) rulesEngine.classifyD20Outcome(ev.selectedResults.first(), ev.total, dc.dc) else null
@@ -198,15 +212,8 @@ fun DungeonOnlineApp(
                     else -> CampaignBoardTab(
                         activeSession = session,
                         onContinueActive = { activeTab = 0 },
-                        onLoadSaved = {
-                            loadSavedSession()
-                            activeTab = 0
-                        },
-                        onSelectScenario = { scenario ->
-                            session = CampaignCatalog.startScenario(scenario, currentChar)
-                            statusText = "Skenario: ${scenario.title}"
-                            activeTab = 0
-                        }
+                        onLoadSaved = { loadSavedSession(); activeTab = 0 },
+                        onSelectScenario = { scenario -> session = CampaignCatalog.startScenario(scenario, currentChar); statusText = "Skenario: ${scenario.title}"; activeTab = 0 }
                     )
                 }
             }

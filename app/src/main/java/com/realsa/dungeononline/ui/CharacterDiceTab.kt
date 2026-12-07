@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.realsa.dungeononline.domain.dm.DmProviderMode
 import com.realsa.dungeononline.domain.rules.DieType
 import com.realsa.dungeononline.domain.rules.DifficultyClass
 import com.realsa.dungeononline.domain.rules.RollMode
@@ -42,6 +43,13 @@ fun CharacterDiceTab(
     karisma: Int,
     maxStamina: Int,
     isValidAllocation: Boolean,
+    providerMode: DmProviderMode,
+    apiKeyInput: String,
+    remainingQuotaToday: Int,
+    onProviderModeChange: (DmProviderMode) -> Unit,
+    onApiKeyInputChange: (String) -> Unit,
+    onSaveAiConfig: () -> Unit,
+    onClearApiKey: () -> Unit,
     onNameChange: (String) -> Unit,
     onFisikChange: (Int) -> Unit,
     onAkalChange: (Int) -> Unit,
@@ -102,6 +110,9 @@ fun CharacterDiceTab(
                     }
                 }
             }
+        }
+        item {
+            AiConfigCard(providerMode, apiKeyInput, remainingQuotaToday, onProviderModeChange, onApiKeyInputChange, onSaveAiConfig, onClearApiKey)
         }
         item {
             Card(Modifier.fillMaxWidth()) {
