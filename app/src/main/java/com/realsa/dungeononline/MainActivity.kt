@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.realsa.dungeononline.data.local.LocalSessionStore
 import com.realsa.dungeononline.domain.dm.LocalMockDmAdapter
 import com.realsa.dungeononline.domain.rules.CharacterAttributes
@@ -36,11 +38,12 @@ import com.realsa.dungeononline.domain.rules.DiceRoller
 import com.realsa.dungeononline.domain.rules.DieType
 import com.realsa.dungeononline.domain.rules.PillarAttribute
 import com.realsa.dungeononline.domain.rules.RulesEngine
-import com.realsa.dungeononline.domain.session.CampaignSessionState
+import com.realsa.dungeononline.domain.session.CampaignCatalog
 import com.realsa.dungeononline.domain.session.LogEntryType
 import com.realsa.dungeononline.domain.session.SessionCharacter
 import com.realsa.dungeononline.domain.session.SessionLogEntry
 import com.realsa.dungeononline.ui.ArenaPlayTab
+import com.realsa.dungeononline.ui.CampaignBoardTab
 import com.realsa.dungeononline.ui.CharacterDiceTab
 import com.realsa.dungeononline.ui.DiceOverlayCard
 import com.realsa.dungeononline.ui.DiceOverlayData
@@ -82,14 +85,9 @@ fun DungeonOnlineApp(
 
     var session by remember {
         mutableStateOf(
-            CampaignSessionState(
-                sessionId = "local-1",
-                campaignTitle = "Ekspedisi Luring",
-                sceneTitle = "Gerbang Reruntuhan",
-                sceneLocation = "Pelataran Utara",
-                character = SessionCharacter("c-1", name, attrs, maxStamina, maxStamina),
-                confirmedFacts = listOf("Gerbang batu tertutup rapat."),
-                logs = listOf(SessionLogEntry(UUID.randomUUID().toString(), LogEntryType.NARRATION, "DM (Lokal)", "Kamu berdiri di depan gerbang reruntuhan. Pilih aksi Tiga Pilar atau tulis tindakanmu.", System.currentTimeMillis()))
+            CampaignCatalog.startScenario(
+                CampaignCatalog.allScenarios.first(),
+                SessionCharacter("c-1", name, attrs, maxStamina, maxStamina)
             )
         )
     }
@@ -104,23 +102,46 @@ fun DungeonOnlineApp(
         currentStamina = session.character.currentStamina.coerceIn(0, maxStamina)
     )
 
+    val loadSavedSession: () -> Unit = {
+        val loaded = sessionStore.loadSession()
+        if (loaded != null) {
+            session = loaded.copy(isPaused = false)
+            name = loaded.character.name
+            fisik = loaded.character.attributes.fisik
+            akal = loaded.character.attributes.akal
+            karisma = loaded.character.attributes.karisma
+            statusText = "Sesi dimuat."
+        } else {
+            statusText = "Belum ada sesi tersimpan."
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(containerColor = Color(0xFF0D0F14)) { pad ->
             Column(modifier = Modifier.fillMaxSize().padding(pad)) {
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val tabs = listOf("Arena", "Pahlawan", "Kampanye")
                     val goldBtn = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color(0xFF14110A))
-                    if (activeTab == 0) {
-                        Button({ activeTab = 0 }, Modifier.weight(1f), colors = goldBtn) { Text("Arena Bermain", fontWeight = FontWeight.Bold) }
-                        OutlinedButton({ activeTab = 1 }, Modifier.weight(1f)) { Text("Pahlawan & Tas") }
-                    } else {
-                        OutlinedButton({ activeTab = 0 }, Modifier.weight(1f)) { Text("Arena Bermain") }
-                        Button({ activeTab = 1 }, Modifier.weight(1f), colors = goldBtn) { Text("Pahlawan & Tas", fontWeight = FontWeight.Bold) }
+                    val compactPad = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                    tabs.forEachIndexed { index, label ->
+                        if (activeTab == index) {
+                            Button({ activeTab = index }, Modifier.weight(1f), colors = goldBtn, contentPadding = compactPad) {
+                                Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton({ activeTab = index }, Modifier.weight(1f), contentPadding = compactPad) {
+                                Text(label, fontSize = 12.sp)
+                            }
+                        }
                     }
                 }
                 Text("Lv.${currentChar.level} (${currentChar.xp}/${currentChar.xpToNextLevel()} XP) | Emas: ${currentChar.gold} | $statusText", color = Color(0xFF9E988C), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 16.dp))
 
-                if (activeTab == 0) {
-                    ArenaPlayTab(
+                when (activeTab) {
+                    0 -> ArenaPlayTab(
                         session = session,
                         character = currentChar,
                         actionText = actionText,
@@ -142,21 +163,13 @@ fun DungeonOnlineApp(
                         },
                         onAdvanceScene = { session = dmAdapter.advanceScene(session.copy(character = currentChar)); statusText = "Berpindah ke ${session.sceneTitle}." },
                         onSave = { statusText = if (sessionStore.saveSession(session.copy(character = currentChar, isPaused = true))) "Sesi tersimpan." else "Gagal simpan." },
-                        onLoad = {
-                            val loaded = sessionStore.loadSession()
-                            if (loaded != null) {
-                                session = loaded.copy(isPaused = false); name = loaded.character.name
-                                fisik = loaded.character.attributes.fisik; akal = loaded.character.attributes.akal; karisma = loaded.character.attributes.karisma
-                                statusText = "Sesi dimuat."
-                            } else statusText = "Belum ada sesi tersimpan."
-                        },
+                        onLoad = loadSavedSession,
                         onToggleCondition = { cond ->
                             val updated = if (cond in currentChar.conditions) currentChar.conditions - cond else currentChar.conditions + cond
                             session = session.copy(character = currentChar.copy(conditions = updated))
                         }
                     )
-                } else {
-                    CharacterDiceTab(
+                    1 -> CharacterDiceTab(
                         character = currentChar,
                         name = name,
                         fisik = fisik,
@@ -180,6 +193,19 @@ fun DungeonOnlineApp(
                             val entry = SessionLogEntry(UUID.randomUUID().toString(), LogEntryType.DICE_AUDIT, currentChar.name, "[${ev.expression}] ${ev.individualResults} -> Total ${ev.total}$verdict", System.currentTimeMillis())
                             session = session.copy(logs = session.logs + entry)
                             diceOverlay = DiceOverlayData("Dadu ${die.label} (${mode.name})", if (outcome != null) "Target: ${dc.label}" else "Lemparan Teraudit Manual", ev, mod, outcome, if (outcome != null) dc else null, null)
+                        }
+                    )
+                    else -> CampaignBoardTab(
+                        activeSession = session,
+                        onContinueActive = { activeTab = 0 },
+                        onLoadSaved = {
+                            loadSavedSession()
+                            activeTab = 0
+                        },
+                        onSelectScenario = { scenario ->
+                            session = CampaignCatalog.startScenario(scenario, currentChar)
+                            statusText = "Skenario: ${scenario.title}"
+                            activeTab = 0
                         }
                     )
                 }
