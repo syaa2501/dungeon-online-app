@@ -1,13 +1,18 @@
-# Peta Jalan Pengembangan — Dungeon Online (Prioritas Budget 0)
+# Masterplan Pengembangan Dungeon Online ($0 & Offline-First)
 
-Setiap fase dikerjakan bertahap, diuji terlebih dahulu, dan tidak boleh melompat ke layanan berbayar tanpa verifikasi kuota gratis serta persetujuan pemilik proyek.
+## Prinsip Inti
+- **Aturan Asli 100%:** Tiga Pilar (Fisik, Akal, Karisma), Tenaga (`10 + Fisik * 2`), Kondisi (`Lelah`, `Bingung`, `Terpojok`, `Tumbang`), dan Dadu Teraudit (`d4`–`d100`).
+- **Budget $0 & Zero-Secret:** Berjalan luring penuh tanpa server berbayar dan tanpa menyimpan kunci rahasia di kode sumber.
 
-- [x] **Fase 0 — Repositori & Dokumentasi Awal:** Inisialisasi `syaa2501/dungeon-online-app`, `.gitignore`, dan 7 dokumen fondasi (`PRODUCT_BRIEF`, `ARCHITECTURE`, `COSTS_AND_FREE_TIERS`, `RULESET_V0.1`, `VOICE_AND_PRIVACY`, `ROADMAP`, `DECISIONS`).
-- [x] **Fase 1 — Prototipe UI Portrait & Rules Engine Luring:**
-  - [x] **1A:** Kerangka proyek Gradle Kotlin DSL, `RulesEngine` v0.1, `DiceRoller` teraudit, *unit test* JUnit4, dan CI GitHub Actions.
-  - [x] **1B:** UI Android Jetpack Compose *portrait* untuk pembuatan karakter (*Tiga Pilar*) dan meja uji lempar dadu teraudit (`d4`–`d100`).
-- [x] **Fase 2 — Alur Tabletop Teks & Save/Resume Lokal:** Input tindakan bebas berbasis teks, `LocalMockDmAdapter` untuk klarifikasi & respons DM terstruktur luring, log narasi/tindakan, serta simpan/muat (*save/resume*) lokal di perangkat.
-- [ ] **Fase 3 — Evaluasi Kuota Gratis & Integrasi AI DM Aman:** Verifikasi resmi kuota gratis Google Gemini & Supabase, pembangunan *backend proxy* tanpa API key di APK, pembatas kuota harian, dan *fallback* otomatis saat kuota habis.
-- [ ] **Fase 4 — Multiplayer Ruang Privat & Reconnect:** Pembuatan kampanye dengan batas `1–6` pemain *configurable*, kode undangan, validasi peran *Host/Player* di *backend*, sinkronisasi *state*, dan pemulihan koneksi terputus (*reconnect*).
-- [ ] **Fase 5 — Suara AI (TTS/STT) & Voice Chat Eksperimental:** Android TTS (*volume, speed, stop, text fallback*), Android STT dengan koreksi transkrip pada tombol **"Kirim ke DM"**, serta *proof-of-concept* WebRTC P2P grup tanpa TURN berbayar.
-- [ ] **Fase 6 — Peta 2D Opsional, Pengujian Lintas Perangkat & CI APK:** Kanvas peta 2D/grid sederhana opsional, pengujian seluruh skenario *test plan*, dan kompilasi `app-debug.apk` melalui GitHub Actions.
+## Status Fase
+- [x] **Fase 1:** Mesin aturan Tiga Pilar, dadu teraudit (`d4`–`d100`), GitHub Actions CI, dan hook `pre-push` lokal.
+- [x] **Fase 2:** Adaptor DM lokal (`LocalMockDmAdapter`), klarifikasi aksi ambigu, progresi babak, dan simpan/muat sesi (`LocalSessionStore`).
+- [ ] **Fase 2.5 — UI/UX Dark Fantasy (Aturan Asli):**
+  - [x] **Tahap A:** Arena bermain taktis, dok karakter, aksi cepat Tiga Pilar, dan kartu *overlay* dadu teraudit.
+  - [ ] **Tahap B:** Lembar Pahlawan (Level/XP) dan Tas Perlengkapan luring.
+  - [ ] **Tahap C:** Papan Kampanye (pilih skenario petualangan).
+- [ ] **Fase 3 — Integrasi AI & Cloud Gratis ($0):**
+  - [x] **Langkah 1:** Kontrak `DmAdapter` dan pengaman kuota `FreeTierQuotaGuard`.
+  - [ ] **Langkah 2:** Pengaturan BYOK lokal (`LocalAiConfigStore`) + klien HTTP ringan dengan *fallback* otomatis ke DM lokal.
+  - [ ] **Langkah 3:** Sinkronisasi sesi/ruang ringan Supabase Free Tier (opsional).
+- [ ] **Fase 4:** Audit keamanan, dokumentasi lengkap (`ARCHITECTURE.md`, `DECISIONS.md`), dan rilis final.
