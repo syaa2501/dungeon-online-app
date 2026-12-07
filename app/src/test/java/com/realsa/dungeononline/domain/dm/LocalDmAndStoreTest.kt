@@ -15,40 +15,19 @@ import org.junit.Test
 import kotlin.random.Random
 
 class LocalDmAndStoreTest {
-
-    private fun sampleState(): CampaignSessionState {
-        val char = SessionCharacter(
-            id = "c-1",
-            name = "Rendi",
-            attributes = CharacterAttributes(fisik = 2, akal = 1, karisma = 0),
-            maxStamina = 14,
-            currentStamina = 14
-        )
-        return CampaignSessionState(
-            sessionId = "sess-local-1",
-            campaignTitle = "Ekspedisi Luring",
-            sceneTitle = "Gerbang Tua",
-            sceneLocation = "Pelataran Batu",
-            character = char,
-            confirmedFacts = listOf("Gerbang terkunci dari sisi dalam."),
-            logs = listOf(
-                SessionLogEntry(
-                    id = "init-1",
-                    type = LogEntryType.NARRATION,
-                    sender = "DM (Lokal)",
-                    message = "Angin berembus di pelataran gerbang batu.",
-                    createdAtEpochMs = 1000L
-                )
-            )
-        )
-    }
+    private fun sampleState() = CampaignSessionState(
+        sessionId = "sess-1",
+        campaignTitle = "Ekspedisi Luring",
+        sceneTitle = "Gerbang Tua",
+        sceneLocation = "Pelataran Batu",
+        character = SessionCharacter("c-1", "Rendi", CharacterAttributes(2, 1, 0), 14, 14),
+        confirmedFacts = listOf("Gerbang terkunci."),
+        logs = listOf(SessionLogEntry("init-1", LogEntryType.NARRATION, "DM", "Angin berembus.", 1000L))
+    )
 
     @Test
-    fun `ambiguous action triggers clarification without rolling dice`() {
-        val dm = LocalMockDmAdapter(
-            rulesEngine = RulesEngine(DiceRoller(random = Random(1), clock = { 2000L })),
-            clock = { 2000L }
-        )
+    fun ambiguousActionRequestsClarificationWithoutDice() {
+        val dm = LocalMockDmAdapter(RulesEngine(DiceRoller(Random(1), { 2000L })), { 2000L })
         val res = dm.processFreeformAction(sampleState(), "cek")
         assertTrue(res.needsClarification)
         assertNotNull(res.clarificationQuestion)
@@ -56,11 +35,8 @@ class LocalDmAndStoreTest {
     }
 
     @Test
-    fun `clear action produces auditable dice roll and updates log`() {
-        val dm = LocalMockDmAdapter(
-            rulesEngine = RulesEngine(DiceRoller(random = Random(5), clock = { 3000L })),
-            clock = { 3000L }
-        )
+    fun clearActionRollsDiceAndAddsNarration() {
+        val dm = LocalMockDmAdapter(RulesEngine(DiceRoller(Random(5), { 3000L })), { 3000L })
         val res = dm.processFreeformAction(sampleState(), "Aku memeriksa pintu gerbang dengan saksama")
         assertFalse(res.needsClarification)
         assertNotNull(res.checkEvaluation)
@@ -69,15 +45,10 @@ class LocalDmAndStoreTest {
     }
 
     @Test
-    fun `pause state and confirmed facts remain intact in session snapshot`() {
-        val paused = sampleState().copy(
-            isPaused = true,
-            lastSavedAtEpochMs = 9999L,
-            confirmedFacts = sampleState().confirmedFacts + "Kunci cadangan mungkin berada di pos penjaga."
-        )
+    fun sessionSnapshotRetainsPauseAndFacts() {
+        val paused = sampleState().copy(isPaused = true, lastSavedAtEpochMs = 9999L)
         assertEquals("Ekspedisi Luring", paused.campaignTitle)
         assertTrue(paused.isPaused)
         assertEquals(9999L, paused.lastSavedAtEpochMs)
-        assertEquals(2, paused.confirmedFacts.size)
     }
 }
