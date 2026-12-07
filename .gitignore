@@ -1,0 +1,26 @@
+# Build & Gradle
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local & IDE Config
+local.properties
+.idea/
+*.iml
+.cxx/
+.DS_Store
+
+# Secrets & Keystores (DILARANG MASUK REPOSITORY)
+*.keystore
+*.jks
+*.p12
+*.pem
+.env
+.env.*
+google-services.json
+service-account*.json
