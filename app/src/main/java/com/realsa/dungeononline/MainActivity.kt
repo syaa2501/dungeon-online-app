@@ -1,8 +1,12 @@
 package com.realsa.dungeononline
 
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,6 +100,7 @@ fun DungeonOnlineApp(
     sessionStore: LocalSessionStore,
     authStore: PlayerAuthStore
 ) {
+    val context = LocalContext.current
     var activeAccount by remember { mutableStateOf(authStore.getActiveAccount()) }
     var loginError by remember { mutableStateOf<String?>(null) }
 
@@ -122,22 +130,11 @@ fun DungeonOnlineApp(
             onLoginSubmit = { userInput, pinInput, chosenRole, chosenMode ->
                 val result = authStore.loginOrRegister(userInput, pinInput, chosenRole, chosenMode)
                 result.onSuccess { acc ->
-                    loginError = null
-                    activeAccount = acc
-                    selectedRole = acc.role
-                    playMode = acc.playMode
-                    name = acc.username
-                    fisik = acc.role.baseAttributes.fisik
-                    akal = acc.role.baseAttributes.akal
-                    karisma = acc.role.baseAttributes.karisma
+                    loginError = null; activeAccount = acc; selectedRole = acc.role; playMode = acc.playMode; name = acc.username
+                    fisik = acc.role.baseAttributes.fisik; akal = acc.role.baseAttributes.akal; karisma = acc.role.baseAttributes.karisma
                     val st = acc.role.maxStamina()
-                    session = CampaignCatalog.startScenario(
-                        CampaignCatalog.allScenarios.first(),
-                        SessionCharacter(acc.playerId, acc.username, acc.role.baseAttributes, st, st, inventory = acc.role.starterGear())
-                    )
-                }.onFailure { err ->
-                    loginError = err.message ?: "Gagal masuk."
-                }
+                    session = CampaignCatalog.startScenario(CampaignCatalog.allScenarios.first(), SessionCharacter(acc.playerId, acc.username, acc.role.baseAttributes, st, st, inventory = acc.role.starterGear()))
+                }.onFailure { err -> loginError = err.message ?: "Gagal masuk." }
             }
         )
         return
@@ -152,6 +149,24 @@ fun DungeonOnlineApp(
     var actionText by remember { mutableStateOf("") }
     var statusText by remember { mutableStateOf("${playMode.label} — ${selectedRole.title}") }
     var diceOverlay by remember { mutableStateOf<DiceOverlayData?>(null) }
+    var customBackdrop by remember { mutableStateOf<ImageBitmap?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val loadedBmp = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts)?.asImageBitmap() }
+                    }.getOrNull()
+                }
+                if (loadedBmp != null) {
+                    customBackdrop = loadedBmp
+                    statusText = "Foto latar diterapkan."
+                }
+            }
+        }
+    }
 
     val currentChar = session.character.copy(
         name = name.ifBlank { "Petualang" },
@@ -162,18 +177,9 @@ fun DungeonOnlineApp(
 
     val applyRolePreset: (HeroRole) -> Unit = { newRole ->
         selectedRole = newRole
-        fisik = newRole.baseAttributes.fisik
-        akal = newRole.baseAttributes.akal
-        karisma = newRole.baseAttributes.karisma
+        fisik = newRole.baseAttributes.fisik; akal = newRole.baseAttributes.akal; karisma = newRole.baseAttributes.karisma
         val newMax = newRole.maxStamina()
-        session = session.copy(
-            character = currentChar.copy(
-                attributes = newRole.baseAttributes,
-                maxStamina = newMax,
-                currentStamina = newMax,
-                inventory = newRole.starterGear()
-            )
-        )
+        session = session.copy(character = currentChar.copy(attributes = newRole.baseAttributes, maxStamina = newMax, currentStamina = newMax, inventory = newRole.starterGear()))
         authStore.updateRoleAndMode(newRole, playMode)
         statusText = "Role ${newRole.title} aktif."
     }
@@ -190,16 +196,9 @@ fun DungeonOnlineApp(
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(containerColor = Color(0xFF0D0F14)) { pad ->
             Column(modifier = Modifier.fillMaxSize().padding(pad)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("${activeAccount!!.username} (${activeAccount!!.playerId}) • ${playMode.label}", color = Color(0xFFD4AF37), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    OutlinedButton(
-                        onClick = { authStore.logout(); activeAccount = null },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) { Text("Keluar", fontSize = 11.sp) }
+                    OutlinedButton(onClick = { authStore.logout(); activeAccount = null }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Keluar", fontSize = 11.sp) }
                 }
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val tabs = listOf("Arena", "Pahlawan", "Kampanye")
@@ -217,7 +216,7 @@ fun DungeonOnlineApp(
 
                 when (activeTab) {
                     0 -> ArenaPlayTab(
-                        session = session, character = currentChar, actionText = actionText,
+                        session = session, character = currentChar, customBackdrop = customBackdrop, actionText = actionText,
                         onActionTextChange = { actionText = it },
                         onSubmitAction = { input ->
                             if (!isBusy) {
@@ -240,7 +239,9 @@ fun DungeonOnlineApp(
                                 }
                             }
                         },
-                        onAdvanceScene = { session = dmAdapter.advanceScene(session.copy(character = currentChar)); statusText = "Berpindah ke ${session.sceneTitle}." },
+                        onAdvanceScene = { session = dmAdapter.advanceScene(session.copy(character = currentChar)); statusText = "Babak ${session.chapterIndex + 1}: ${session.sceneTitle}." },
+                        onPickBackdropPhoto = { photoPicker.launch("image/*") },
+                        onClearBackdropPhoto = { customBackdrop = null; statusText = "Kembali ke latar ilustrasi." },
                         onSave = { statusText = if (sessionStore.saveSession(session.copy(character = currentChar, isPaused = true))) "Sesi tersimpan." else "Gagal simpan." },
                         onLoad = loadSavedSession,
                         onToggleCondition = { cond ->

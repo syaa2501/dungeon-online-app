@@ -15,46 +15,10 @@ data class CampaignScenario(
 
 object CampaignCatalog {
     val allScenarios: List<CampaignScenario> = listOf(
-        CampaignScenario(
-            id = "sc-reruntuhan",
-            title = "Gerbang Reruntuhan",
-            subtitle = "Menembus benteng batu kuno yang dijaga mekanisme tua.",
-            focusTag = "Fisik & Akal",
-            initialSceneTitle = "Gerbang Reruntuhan",
-            initialSceneLocation = "Pelataran Utara",
-            initialFact = "Gerbang batu tertutup rapat dengan tuas berkarat.",
-            openingNarration = "Kamu berdiri di depan gerbang reruntuhan kuno. Pilih aksi Tiga Pilar atau tulis tindakanmu."
-        ),
-        CampaignScenario(
-            id = "sc-pelabuhan",
-            title = "Kabut Pelabuhan Tua",
-            subtitle = "Menyelidiki hilangnya kargo kapal dagang di dermaga malam.",
-            focusTag = "Akal & Karisma",
-            initialSceneTitle = "Dermaga Berkabut",
-            initialSceneLocation = "Gudang Timur",
-            initialFact = "Jejak peti basah mengarah ke gudang terkunci.",
-            openingNarration = "Kabut tebal menyelimuti dermaga tua. Seorang penjaga dermaga tampak gelisah di dekat gudang."
-        ),
-        CampaignScenario(
-            id = "sc-arsip",
-            title = "Menara Arsip Terkunci",
-            subtitle = "Memecahkan sandi ruang naskah sebelum fajar tiba.",
-            focusTag = "Akal",
-            initialSceneTitle = "Aula Naskah",
-            initialSceneLocation = "Lantai Dua Menara",
-            initialFact = "Tiga prasasti simbol mengelilingi meja pusat.",
-            openingNarration = "Rak buku menjulang hingga langit-langit menara. Sebuah segel cahaya menutup peti utama."
-        ),
-        CampaignScenario(
-            id = "sc-dewan",
-            title = "Perjamuan Dewan Bayangan",
-            subtitle = "Merundingkan gencatan senjata di tengah intrik para utusan.",
-            focusTag = "Karisma",
-            initialSceneTitle = "Balai Perjamuan",
-            initialSceneLocation = "Sayap Selatan",
-            initialFact = "Dua utusan utama saling mencurigai satu sama lain.",
-            openingNarration = "Suasana balai terasa tegang. Setiap kata yang kamu ucapkan akan menentukan arah kesepakatan."
-        )
+        CampaignScenario("sc-reruntuhan", "Gerbang Reruntuhan", "Menembus benteng batu kuno dan mengungkap segel kristal.", "Fisik & Akal", "Gerbang Reruntuhan", "Pelataran Utara", "Gerbang batu tertutup rapat dengan tuas berkarat.", StoryArcEngine.chapterAt("Gerbang Reruntuhan", 0).narration),
+        CampaignScenario("sc-pelabuhan", "Kabut Pelabuhan Tua", "Menyelidiki hilangnya kargo kapal dagang di dermaga malam.", "Akal & Karisma", "Dermaga Berkabut", "Gudang Timur", "Jejak peti basah mengarah ke gudang terkunci.", StoryArcEngine.chapterAt("Kabut Pelabuhan Tua", 0).narration),
+        CampaignScenario("sc-arsip", "Menara Arsip Terkunci", "Memecahkan sandi ruang naskah sebelum fajar tiba.", "Akal", "Aula Naskah", "Lantai Dua Menara", "Tiga prasasti simbol mengelilingi meja pusat.", StoryArcEngine.chapterAt("Menara Arsip Terkunci", 0).narration),
+        CampaignScenario("sc-dewan", "Perjamuan Dewan Bayangan", "Merundingkan gencatan senjata di tengah intrik para utusan.", "Karisma", "Balai Perjamuan", "Sayap Selatan", "Dua utusan utama saling mencurigai satu sama lain.", StoryArcEngine.chapterAt("Perjamuan Dewan Bayangan", 0).narration)
     )
 
     fun startScenario(
@@ -62,26 +26,18 @@ object CampaignCatalog {
         character: SessionCharacter,
         nowEpochMs: Long = System.currentTimeMillis()
     ): CampaignSessionState {
-        val refreshedChar = character.copy(
-            currentStamina = character.maxStamina,
-            conditions = emptySet()
-        )
+        val ch0 = StoryArcEngine.chapterAt(scenario.title, 0)
+        val refreshedChar = character.copy(currentStamina = character.maxStamina, conditions = emptySet())
         return CampaignSessionState(
             sessionId = "sess-${scenario.id}-$nowEpochMs",
             campaignTitle = scenario.title,
-            sceneTitle = scenario.initialSceneTitle,
-            sceneLocation = scenario.initialSceneLocation,
+            sceneTitle = ch0.title,
+            sceneLocation = ch0.location,
             character = refreshedChar,
             confirmedFacts = listOf(scenario.initialFact),
-            logs = listOf(
-                SessionLogEntry(
-                    id = UUID.randomUUID().toString(),
-                    type = LogEntryType.NARRATION,
-                    sender = "DM (Lokal)",
-                    message = scenario.openingNarration,
-                    createdAtEpochMs = nowEpochMs
-                )
-            )
+            logs = listOf(SessionLogEntry(UUID.randomUUID().toString(), LogEntryType.NARRATION, "DM (Lokal)", ch0.narration, nowEpochMs)),
+            chapterIndex = 0,
+            backdropTheme = ch0.backdropTheme
         )
     }
 }

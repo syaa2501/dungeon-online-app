@@ -69,5 +69,7 @@ data class CampaignSessionState(
     val confirmedFacts: List<String> = emptyList(),
     val logs: List<SessionLogEntry> = emptyList(),
     val isPaused: Boolean = false,
-    val lastSavedAtEpochMs: Long? = null
+    val lastSavedAtEpochMs: Long? = null,
+    val chapterIndex: Int = 0,
+    val backdropTheme: String = "RUINS"
 )
