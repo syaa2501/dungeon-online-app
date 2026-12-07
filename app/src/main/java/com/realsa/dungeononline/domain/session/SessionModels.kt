@@ -3,13 +3,7 @@ package com.realsa.dungeononline.domain.session
 import com.realsa.dungeononline.domain.rules.ActiveCondition
 import com.realsa.dungeononline.domain.rules.CharacterAttributes
 
-enum class LogEntryType {
-    NARRATION,
-    PLAYER_ACTION,
-    DICE_AUDIT,
-    CLARIFICATION,
-    SYSTEM
-}
+enum class LogEntryType { NARRATION, PLAYER_ACTION, DICE_AUDIT, CLARIFICATION, SYSTEM }
 
 data class SessionCharacter(
     val id: String,
