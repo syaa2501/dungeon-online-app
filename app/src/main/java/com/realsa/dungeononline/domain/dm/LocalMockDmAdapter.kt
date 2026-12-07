@@ -92,7 +92,15 @@ class LocalMockDmAdapter(
             else -> PillarAttribute.FISIK
         }
         val dc = if (listOf("sulit", "berat", "terkunci", "rahasia", "tegang", "dobrak").any { it in lower }) DifficultyClass.SULIT else DifficultyClass.STANDAR
-        val check = rulesEngine.resolveAbilityCheck(state.sessionId, state.character.id, state.character.effectiveAttributes(), attr, dc, state.character.conditions, trimmed)
+        val check = rulesEngine.resolveAbilityCheck(
+            sessionId = state.sessionId,
+            userId = state.character.id,
+            attributes = state.character.effectiveAttributes(),
+            targetAttribute = attr,
+            difficulty = dc,
+            conditions = state.character.conditions,
+            purpose = trimmed
+        )
 
         var newStamina = state.character.currentStamina
         var newConditions = state.character.conditions
