@@ -55,9 +55,11 @@ class LocalDmAndStoreTest {
     @Test
     fun advanceSceneAndRestUpdateGameFlow() {
         val dm = LocalMockDmAdapter(RulesEngine(DiceRoller(Random(2), { 4000L })), { 4000L })
-        val nextScene = dm.advanceScene(sampleState())
-        assertEquals("Aula Pilar Tua", nextScene.sceneTitle)
-        val tired = nextScene.copy(character = nextScene.character.copy(currentStamina = 8))
+        val firstScene = dm.advanceScene(sampleState())
+        assertEquals("Gerbang Reruntuhan", firstScene.sceneTitle)
+        val secondScene = dm.advanceScene(firstScene)
+        assertEquals("Aula Pilar Tua", secondScene.sceneTitle)
+        val tired = secondScene.copy(character = secondScene.character.copy(currentStamina = 8))
         val rested = dm.processFreeformAction(tired, "Aku beristirahat sejenak")
         assertEquals(11, rested.updatedState.character.currentStamina)
     }
